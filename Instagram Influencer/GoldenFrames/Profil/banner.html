@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;background:#000;}
+  body{width:2560px;height:1440px;overflow:hidden;}
+  svg{display:block}
+</style></head>
+<body>
+<!-- YouTube banner 2560x1440. Safe area (all devices): 1546x423 centered = x 507-2053, y 508-931 -->
+<svg width="2560" height="1440" viewBox="0 0 2560 1440" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="62%">
+      <stop offset="0" stop-color="#16110a"/>
+      <stop offset="0.5" stop-color="#070605"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.28" stop-color="#f2c75c"/>
+      <stop offset="0.55" stop-color="#c9952e"/>
+      <stop offset="0.8" stop-color="#f6d77e"/>
+      <stop offset="1" stop-color="#9c6b1c"/>
+    </linearGradient>
+    <linearGradient id="goldText" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.45" stop-color="#f2c75c"/>
+      <stop offset="0.75" stop-color="#c9952e"/>
+      <stop offset="1" stop-color="#f6d77e"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9952e" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#f2c75c" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#c9952e" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd977" stop-opacity="0.5"/>
+      <stop offset="0.35" stop-color="#e0a53a" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <path id="star" d="M0,-250 C14,-60 60,-14 250,0 C60,14 14,60 0,250 C-14,60 -60,14 -250,0 C-60,-14 -14,-60 0,-250 Z"/>
+  </defs>
+
+  <rect width="2560" height="1440" fill="url(#bg)"/>
+
+  <!-- thin golden frame lines across full width (visible on TV, cropped on phone) -->
+  <rect x="507" y="508" width="1546" height="423" fill="none" stroke="#c9952e" stroke-opacity="0.0"/>
+  <rect x="0" y="470" width="2560" height="2" fill="url(#line)" opacity="0.55"/>
+  <rect x="0" y="968" width="2560" height="2" fill="url(#line)" opacity="0.55"/>
+
+  <!-- scattered faint sparks outside the safe area -->
+  <g fill="url(#gold)">
+    <use href="#star" transform="translate(260 300) scale(0.07)" opacity="0.5"/>
+    <use href="#star" transform="translate(2290 1150) scale(0.09)" opacity="0.5"/>
+    <use href="#star" transform="translate(2380 330) scale(0.05)" opacity="0.4"/>
+    <use href="#star" transform="translate(180 1180) scale(0.05)" opacity="0.35"/>
+    <use href="#star" transform="translate(430 760) scale(0.035)" opacity="0.5"/>
+    <use href="#star" transform="translate(2230 860) scale(0.04)" opacity="0.55"/>
+  </g>
+
+  <!-- main spark (left part of the safe area) -->
+  <circle cx="760" cy="720" r="240" fill="url(#glow)"/>
+  <g transform="translate(760 720) scale(0.68)">
+    <use href="#star" fill="#ffcf5a" opacity="0.55" filter="url(#soft)"/>
+    <use href="#star" fill="url(#gold)"/>
+    <g fill="url(#gold)" opacity="0.9">
+      <path transform="rotate(45)" d="M0,-120 C5,-30 10,-10 0,0 C-10,-10 -5,-30 0,-120 Z"/>
+      <path transform="rotate(135)" d="M0,-120 C5,-30 10,-10 0,0 C-10,-10 -5,-30 0,-120 Z"/>
+      <path transform="rotate(225)" d="M0,-120 C5,-30 10,-10 0,0 C-10,-10 -5,-30 0,-120 Z"/>
+      <path transform="rotate(315)" d="M0,-120 C5,-30 10,-10 0,0 C-10,-10 -5,-30 0,-120 Z"/>
+    </g>
+    <circle r="16" fill="#fffbe8"/>
+    <circle r="34" fill="#fff3c4" opacity="0.35" filter="url(#soft)"/>
+  </g>
+  <use href="#star" fill="url(#gold)" transform="translate(905 592) scale(0.1)"/>
+
+  <!-- wordmark -->
+  <text x="1000" y="730" font-family="Georgia, 'Times New Roman', serif" font-size="104"
+        letter-spacing="12" fill="url(#goldText)">SPARK TO GOLD</text>
+  <rect x="1004" y="770" width="900" height="3" fill="url(#line)"/>
+  <text x="1006" y="836" font-family="'Segoe UI', Arial, sans-serif" font-size="36" font-weight="300"
+        letter-spacing="8" fill="#e9dcc0">LIFE LESSONS IN 10-SECOND VISUALS</text>
+  <text x="1006" y="892" font-family="'Segoe UI', Arial, sans-serif" font-size="30" font-weight="300"
+        letter-spacing="10" fill="#c9952e">NEW FRAME EVERY DAY</text>
+</svg>
+</body></html>

@@ -1,0 +1,27 @@
+# Einmalige Textnachricht in den Telegram-Kanal: startet, wenn telegram-nachricht.json geändert und gepusht wird.
+name: Telegram Textnachricht
+on:
+  push:
+    paths: ['telegram-nachricht.json']
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            telegram-config.json
+            telegram-nachricht.json
+          sparse-checkout-cone-mode: false
+      - name: Senden
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          CHAT=$(jq -r '.chat' telegram-config.json)
+          TXT=$(jq -r '.text' telegram-nachricht.json)
+          R=$(curl -sS --form-string chat_id="$CHAT" --form-string parse_mode=HTML --form-string text="$TXT" "https://api.telegram.org/bot${TOKEN}/sendMessage")
+          echo "$R" | jq -c '{ok, description, message_id: .result.message_id}'
+          [ "$(echo "$R" | jq -r .ok)" = true ]

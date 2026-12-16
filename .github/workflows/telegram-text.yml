@@ -19,9 +19,10 @@ jobs:
         env:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          if [ -z "${TOKEN:-}" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN fehlt oder ist leer"; exit 1; fi
           CHAT=$(jq -r '.chat' telegram-config.json)
           TXT=$(jq -r '.text' telegram-nachricht.json)
           R=$(curl -sS --form-string chat_id="$CHAT" --form-string parse_mode=HTML --form-string text="$TXT" "https://api.telegram.org/bot${TOKEN}/sendMessage")
           echo "$R" | jq -c '{ok, description, message_id: .result.message_id}'
-          [ "$(echo "$R" | jq -r .ok)" = true ]
+          if [ "$(echo "$R" | jq -r .ok)" != true ]; then echo "::error::Telegram: $(echo "$R" | jq -r .description) (chat $CHAT)"; exit 1; fi

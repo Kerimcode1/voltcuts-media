@@ -1,0 +1,4 @@
+{
+ "chat": "@HIER_KANALNAME",
+ "hinweis": "Öffentlicher Telegram-Kanal von Thabit Line (z. B. @thabitline). Der Bot-Schlüssel liegt NUR als GitHub-Secret TELEGRAM_BOT_TOKEN, nie hier."
+}

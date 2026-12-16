@@ -1,0 +1,44 @@
+# Thabit Line: tägliche Vers-Story in den Telegram-Kanal (20:30 Wien)
+# Erwartet <JJJJ-MM-TT>/telegram.json + <JJJJ-MM-TT>/thabitline-vers.mp4 (legt der Cloud-Tageslauf an).
+# Bot-Schlüssel: Repository-Secret TELEGRAM_BOT_TOKEN. Kanal: telegram-config.json -> chat.
+name: Telegram Vers-Story
+on:
+  schedule:
+    - cron: '30 19 * * *'   # 20:30 Wien (Winterzeit)
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Datum JJJJ-MM-TT (leer = heute)'
+        required: false
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            telegram-config.json
+            ${{ inputs.date || '' }}
+          sparse-checkout-cone-mode: false
+      - name: Heutigen Ordner holen
+        run: |
+          D="${{ inputs.date }}"; [ -z "$D" ] && D=$(TZ=Europe/Vienna date +%F)
+          echo "D=$D" >> "$GITHUB_ENV"
+          git sparse-checkout add "$D" || true
+      - name: Senden
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          F="$D/telegram.json"
+          if [ ! -f "$F" ]; then echo "Keine Vers-Story für $D – nichts zu senden."; exit 0; fi
+          if [ -z "${TOKEN:-}" ]; then echo "Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; fi
+          CHAT=$(jq -r '.chat' telegram-config.json)
+          case "$CHAT" in @HIER*|"") echo "Kanal in telegram-config.json fehlt"; exit 1;; esac
+          V="$D/$(jq -r '.video' "$F")"
+          CAP=$(jq -r '.caption' "$F")
+          R=$(curl -sS -F chat_id="$CHAT" -F parse_mode=HTML --form-string caption="$CAP" -F supports_streaming=true -F video=@"$V" "https://api.telegram.org/bot${TOKEN}/sendVideo")
+          echo "$R" | jq -c '{ok, description, message_id: .result.message_id}'
+          [ "$(echo "$R" | jq -r .ok)" = true ]

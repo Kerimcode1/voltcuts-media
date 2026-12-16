@@ -20,6 +20,7 @@ jobs:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           set -uo pipefail
+          TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)   # nur der Schlüssel, ohne Leerzeichen/Zusatztext
           if [ -z "${TOKEN:-}" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN fehlt oder ist leer"; exit 1; fi
           CHAT=$(jq -r '.chat' telegram-config.json)
           TXT=$(jq -r '.text' telegram-nachricht.json)

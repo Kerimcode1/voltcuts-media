@@ -32,6 +32,7 @@ jobs:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           set -euo pipefail
+          TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)   # nur der Schlüssel, ohne Leerzeichen/Zusatztext
           F="$D/telegram.json"
           if [ ! -f "$F" ]; then echo "Keine Vers-Story für $D – nichts zu senden."; exit 0; fi
           if [ -z "${TOKEN:-}" ]; then echo "Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; fi

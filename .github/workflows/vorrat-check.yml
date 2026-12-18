@@ -1,0 +1,96 @@
+# Vorrat-Check: schreibt Kerim privat auf Telegram, wenn für MORGEN ein Video fehlt (Thabit Line / Spark to Gold).
+# Geprüft wird, was im Medien-Repo liegt (das kommt nur hinein, wenn ein Video eingeplant wurde):
+#   Thabit Line:   <morgen>/thabitline*.mp4 (ohne -vers / -story)
+#   Spark to Gold: <morgen>/v-mindvolt-*.mp4
+# Einrichtung einmalig: Kerim schreibt dem Bot @thabitline_bot privat "/start". Der Lauf merkt sich den Chat im Cache.
+# GitHub startet geplante Läufe oft verspätet -> mehrere Startzeiten, höchstens eine Nachricht pro Tag.
+name: Vorrat-Check
+on:
+  schedule:
+    - cron: '7 15 * * *'    # 16:07 Wien (Winterzeit)
+    - cron: '37 16 * * *'
+    - cron: '13 18 * * *'
+  push:
+    paths: ['.github/workflows/vorrat-check.yml', 'vorrat-test.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: vorrat-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Datum
+        run: |
+          echo "D=$(TZ=Europe/Vienna date +%F)" >> "$GITHUB_ENV"
+      - name: Heute schon gemeldet?
+        id: done
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: .vorrat
+          key: vorrat-${{ env.D }}
+          lookup-only: true
+      - name: Kerims Chat holen
+        if: steps.done.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .kerim
+          key: kerim-chat-${{ github.run_id }}
+          restore-keys: kerim-chat-
+      - name: Prüfen und melden
+        id: check
+        if: steps.done.outputs.cache-hit != 'true'
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GH: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)
+          [ -z "${TOKEN:-}" ] && { echo "::error::Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; }
+          # 1) Kerims privaten Chat bestimmen (gespeichert oder aus neuen Nachrichten an den Bot)
+          mkdir -p .kerim; OLD=$(cat .kerim/id 2>/dev/null || true)
+          NEW=$(curl -sS "https://api.telegram.org/bot${TOKEN}/getUpdates?allowed_updates=%5B%22message%22%5D" \
+                | jq -r '[.result[]?.message | select(.chat.type=="private") | select((.text//"")|test("^/start|vorrat";"i")) | .chat.id] | last // empty')
+          CHAT="${NEW:-$OLD}"
+          if [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]; then echo "$NEW" > .kerim/id; echo "save=1" >> "$GITHUB_OUTPUT"; fi
+          # 2) Was liegt für die nächsten 7 Tage im Repo?
+          PATHS=$(curl -sS -H "Authorization: Bearer $GH" "https://api.github.com/repos/$REPO/git/trees/main?recursive=1" | jq -r '.tree[].path')
+          has() { echo "$PATHS" | grep -qE "^$1/$2"; }
+          thabit_until=""; gold_until=""; tb=1; gb=1
+          for i in 1 2 3 4 5 6 7; do
+            T=$(TZ=Europe/Vienna date -d "+$i day" +%F)
+            if [ $tb = 1 ] && echo "$PATHS" | grep -E "^$T/thabitline[^/]*\.mp4$" | grep -vqE -- '-(vers|story)\.mp4$'; then thabit_until=$T; else tb=0; fi
+            if [ $gb = 1 ] && has "$T" 'v-mindvolt-[^/]*\.mp4$'; then gold_until=$T; else gb=0; fi
+          done
+          M=$(TZ=Europe/Vienna date -d '+1 day' +%F); MT=$(TZ=Europe/Vienna date -d '+1 day' +%d.%m.)
+          fmt() { [ -z "$1" ] && echo "nichts eingeplant" || echo "bis $(date -d "$1" +%d.%m.)"; }
+          MISS=""
+          [ -z "$thabit_until" ] && MISS="${MISS}• Thabit Line → am PC: /thabit-ideen"$'\n'
+          [ -z "$gold_until" ] && MISS="${MISS}• Spark to Gold → am PC: /gold-ideen"$'\n'
+          echo "Thabit $(fmt "$thabit_until") | Gold $(fmt "$gold_until")" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -z "$MISS" ] && [ "$EVENT" = schedule ]; then echo "Alles da für $M."; exit 0; fi
+          if [ -z "$MISS" ]; then TXT="✅ Vorrat-Check (Test): für morgen ($MT) ist alles eingeplant."; else
+            TXT="⚠️ VoltCuts: für morgen ($MT) fehlt ein Video"$'\n\n'"$MISS"; fi
+          TXT="$TXT"$'\n'"Vorrat Thabit Line: $(fmt "$thabit_until")"$'\n'"Vorrat Spark to Gold: $(fmt "$gold_until")"
+          if [ -z "$CHAT" ]; then echo "::warning::Noch kein privater Chat. Kerim muss @thabitline_bot einmal /start schreiben."; exit 0; fi
+          R=$(curl -sS --form-string chat_id="$CHAT" --form-string text="$TXT" "https://api.telegram.org/bot${TOKEN}/sendMessage")
+          if [ "$(echo "$R" | jq -r .ok)" != true ]; then echo "::error::Telegram: $(echo "$R" | jq -r .description)"; exit 1; fi
+          echo "Gemeldet."; mkdir -p .vorrat && date -u > .vorrat/at; echo "sent=1" >> "$GITHUB_OUTPUT"
+      - name: Chat merken
+        if: steps.check.outputs.save == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: .kerim
+          key: kerim-chat-${{ github.run_id }}
+      - name: Heute gemeldet markieren
+        if: steps.check.outputs.sent == '1' && github.event_name == 'schedule'
+        uses: actions/cache/save@v4
+        with:
+          path: .vorrat
+          key: vorrat-${{ env.D }}

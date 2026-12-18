@@ -1,10 +1,18 @@
-# Thabit Line: tägliche Vers-Story in den Telegram-Kanal (20:30 Wien)
-# Erwartet <JJJJ-MM-TT>/telegram.json + <JJJJ-MM-TT>/thabitline-vers.mp4 (legt der Cloud-Tageslauf an).
+# Thabit Line: tägliche Vers-Story in den Telegram-Kanal (ab 20:17 Wien)
+# Erwartet <JJJJ-MM-TT>/telegram.json + <JJJJ-MM-TT>/thabitline-vers.mp4 (legt der Tageslauf an).
 # Bot-Schlüssel: Repository-Secret TELEGRAM_BOT_TOKEN. Kanal: telegram-config.json -> chat.
+# GitHub startet geplante Läufe oft Stunden zu spät. Darum mehrere Startzeiten; der erste Lauf sendet,
+# die anderen sehen die Markierung im Cache (tg-vers-<Datum>) und senden nicht doppelt.
+# Läuft einer erst nach Mitternacht, gilt noch der Vortag (bis 05:00 Wien).
 name: Telegram Vers-Story
 on:
   schedule:
-    - cron: '30 19 * * *'   # 20:30 Wien (Winterzeit)
+    - cron: '17 19 * * *'   # 20:17 Wien (Winterzeit)
+    - cron: '47 19 * * *'
+    - cron: '23 20 * * *'
+    - cron: '41 21 * * *'
+  push:
+    paths: ['.github/workflows/telegram.yml', 'telegram-senden.txt']
   workflow_dispatch:
     inputs:
       date:
@@ -12,34 +20,62 @@ on:
         required: false
 permissions:
   contents: read
+  actions: write
+concurrency:
+  group: telegram-vers
+  cancel-in-progress: false
 jobs:
   send:
     runs-on: ubuntu-latest
     steps:
+      - name: Datum bestimmen
+        run: |
+          D="${{ inputs.date }}"
+          if [ -z "$D" ]; then
+            H=$(TZ=Europe/Vienna date +%-H)
+            if [ "$H" -lt 5 ]; then D=$(TZ=Europe/Vienna date -d 'yesterday' +%F); else D=$(TZ=Europe/Vienna date +%F); fi
+          fi
+          echo "D=$D" >> "$GITHUB_ENV"
+          echo "Datum: $D"
+      - name: Schon gesendet?
+        id: sent
+        uses: actions/cache/restore@v4
+        with:
+          path: .tg-sent
+          key: tg-vers-${{ env.D }}
+          lookup-only: true
       - uses: actions/checkout@v4
+        if: steps.sent.outputs.cache-hit != 'true'
         with:
           sparse-checkout: |
             telegram-config.json
-            ${{ inputs.date || '' }}
+            ${{ env.D }}/telegram.json
+            ${{ env.D }}/thabitline-vers.mp4
           sparse-checkout-cone-mode: false
-      - name: Heutigen Ordner holen
-        run: |
-          D="${{ inputs.date }}"; [ -z "$D" ] && D=$(TZ=Europe/Vienna date +%F)
-          echo "D=$D" >> "$GITHUB_ENV"
-          git sparse-checkout add "$D" || true
       - name: Senden
+        id: send
+        if: steps.sent.outputs.cache-hit != 'true'
         env:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
-          set -euo pipefail
-          TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)   # nur der Schlüssel, ohne Leerzeichen/Zusatztext
+          set -uo pipefail
+          TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)
           F="$D/telegram.json"
-          if [ ! -f "$F" ]; then echo "Keine Vers-Story für $D – nichts zu senden."; exit 0; fi
-          if [ -z "${TOKEN:-}" ]; then echo "Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; fi
+          if [ ! -f "$F" ]; then echo "::warning::Keine Vers-Story für $D – nichts zu senden."; exit 0; fi
+          if [ -z "${TOKEN:-}" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; fi
           CHAT=$(jq -r '.chat' telegram-config.json)
-          case "$CHAT" in @HIER*|"") echo "Kanal in telegram-config.json fehlt"; exit 1;; esac
           V="$D/$(jq -r '.video' "$F")"
           CAP=$(jq -r '.caption' "$F")
-          R=$(curl -sS -F chat_id="$CHAT" -F parse_mode=HTML --form-string caption="$CAP" -F supports_streaming=true -F video=@"$V" "https://api.telegram.org/bot${TOKEN}/sendVideo")
+          if [ ! -f "$V" ]; then echo "::error::Video $V fehlt"; exit 1; fi
+          # --form-string: Werte wie @thabitline würde curl sonst als Datei lesen (Fehler 26 am 16./17.12.)
+          R=$(curl -sS --form-string chat_id="$CHAT" --form-string parse_mode=HTML --form-string caption="$CAP" \
+               --form-string supports_streaming=true -F video=@"$V" "https://api.telegram.org/bot${TOKEN}/sendVideo")
           echo "$R" | jq -c '{ok, description, message_id: .result.message_id}'
-          [ "$(echo "$R" | jq -r .ok)" = true ]
+          if [ "$(echo "$R" | jq -r .ok)" != true ]; then echo "::error::Telegram: $(echo "$R" | jq -r .description)"; exit 1; fi
+          mkdir -p .tg-sent && date -u > .tg-sent/at && echo "done=1" >> "$GITHUB_OUTPUT"
+      - name: Als gesendet markieren
+        if: steps.send.outputs.done == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: .tg-sent
+          key: tg-vers-${{ env.D }}

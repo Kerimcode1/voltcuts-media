@@ -4,7 +4,10 @@
 name: Telegram Spark to Gold
 on:
   schedule:
-    - cron: '0 6 * * *'   # 07:00 Wien (Winterzeit)
+    - cron: '7 6 * * *'   # 07:07 Wien (Winterzeit); GitHub startet oft Stunden später -> mehrere Versuche, Cache verhindert Doppelte
+    - cron: '37 6 * * *'
+    - cron: '13 7 * * *'
+    - cron: '43 8 * * *'
   push:
     paths: ['gold-nachricht.txt']
   workflow_dispatch:
@@ -14,16 +17,35 @@ on:
         required: false
 permissions:
   contents: read
+  actions: write
+concurrency:
+  group: telegram-gold
+  cancel-in-progress: false
 jobs:
   send:
     runs-on: ubuntu-latest
     steps:
+      - name: Datum bestimmen
+        run: |
+          D="${{ inputs.date }}"; [ -z "$D" ] && D=$(TZ=Europe/Vienna date +%F)
+          echo "D=$D" >> "$GITHUB_ENV"
+      - name: Schon gesendet?
+        id: sent
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: .tg-sent
+          key: tg-gold-${{ env.D }}
+          lookup-only: true
       - uses: actions/checkout@v4
+        if: steps.sent.outputs.cache-hit != 'true'
         with:
           sparse-checkout: |
             gold-nachricht.txt
           sparse-checkout-cone-mode: false
       - name: Senden
+        id: send
+        if: steps.sent.outputs.cache-hit != 'true'
         env:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           EVENT: ${{ github.event_name }}
@@ -32,9 +54,15 @@ jobs:
           TOKEN=$(printf %s "${TOKEN:-}" | grep -oE '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -1 || true)
           if [ -z "${TOKEN:-}" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN fehlt"; exit 1; fi
           if [ "$EVENT" = push ]; then F=gold-nachricht.txt; else
-            D="${{ inputs.date }}"; [ -z "$D" ] && D=$(TZ=Europe/Vienna date +%F)
             git sparse-checkout add "$D" || true; F="$D/sparktogold-telegram.txt"; fi
           if [ ! -f "$F" ]; then echo "Keine Nachricht ($F) – nichts zu senden."; exit 0; fi
           R=$(curl -sS --form-string chat_id="@sparktogold" --form-string text="$(cat "$F")" "https://api.telegram.org/bot${TOKEN}/sendMessage")
           echo "$R" | jq -c '{ok, description, message_id: .result.message_id}'
           if [ "$(echo "$R" | jq -r .ok)" != true ]; then echo "::error::Telegram: $(echo "$R" | jq -r .description)"; exit 1; fi
+          if [ "$EVENT" != push ]; then mkdir -p .tg-sent && date -u > .tg-sent/at && echo "done=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Als gesendet markieren
+        if: steps.send.outputs.done == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: .tg-sent
+          key: tg-gold-${{ env.D }}
